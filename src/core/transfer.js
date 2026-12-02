@@ -1,3 +1,5 @@
+import { writeFile } from './vfs'
+
 const CHUNK_MAX = 256 * 1024
 const ACK_EVERY = 1024 * 1024
 const WINDOW = 8 * 1024 * 1024
@@ -32,11 +34,6 @@ export class Transfer {
       if (e.name === 'AbortError') return
     }
     if (this.in !== i) return i.writer?.abort()
-    if (!i.writer && i.size > 1024 ** 3) {
-      this.sys({ type: 'cancel', dir: 'out' })
-      this.drop('in')
-      return this.onError(new Error('This browser cannot save files over 1 GB. Use Chrome or Edge.'))
-    }
     Object.assign(i, { status: 'receiving', queue: Promise.resolve(), chunks: [] })
     this.sys({ type: 'accept' })
     if (!i.size) await this.step(i, 0)
@@ -153,8 +150,13 @@ export class Transfer {
     i.acked = i.received
     this.sys({ type: 'ack', bytes: i.received })
     if (i.received === i.size) {
-      if (i.writer) await i.writer.close()
-      else i.url = URL.createObjectURL(new Blob(i.chunks, { type: i.mime }))
+      if (i.writer) {
+        await i.writer.close()
+      } else {
+        const pendingPath = `/pending/${i.name}`
+        await writeFile(pendingPath, new Blob(i.chunks, { type: i.mime }))
+        i.pendingPath = pendingPath
+      }
       i.chunks = null
       i.status = 'done'
     }

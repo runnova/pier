@@ -248,7 +248,9 @@ export function App() {
           {profile
             ? `Signed in as ${profile.name}`
             : 'Peer-to-peer connection'}
-        </Text>
+            { " "}&bull; {" "}
+            <span>Works Best In Chromium</span>
+          </Text>
 
         {profile && ready && (
           <div class={styles.modeSelector}>

@@ -12,6 +12,7 @@ import {
 } from '@fluentui/react-icons'
 
 import { Transfer } from '../core/transfer.js'
+import { list, readFile, remove } from '../core/vfs.js'
 import { PeerSession } from '../core/session.js'
 import {
   loadStates,
@@ -165,7 +166,7 @@ function getBadgeColor(state) {
 
   return 'informative'
 }
-function TransferCard({ t, dir, transfer }) {
+function TransferCard({ t, dir, transfer, onDownloadPending }) {
   const styles = useStyles()
   const out = dir === 'out'
   const value = out ? t.acked : t.received
@@ -200,6 +201,11 @@ function TransferCard({ t, dir, transfer }) {
           <Button onClick={() => transfer.cancel(dir)}>{t.status === 'offered' ? 'Decline' : 'Cancel'}</Button>
         )}
         {t.url && <Link href={t.url} download={t.name}>Download file</Link>}
+        {t.pendingPath && (
+          <Button appearance="primary" icon={<ArrowDownloadRegular />} onClick={() => onDownloadPending({ path: t.pendingPath, name: t.name })}>
+            Download file
+          </Button>
+        )}
       </div>
     </Card>
   )
@@ -226,6 +232,44 @@ function ContactsContent({
   const [saved, setSaved] = useState(() => loadStates())
   const [selectedFile, setSelectedFile] = useState(null)
   const [xfer, setXfer] = useState({})
+  const [pendingFiles, setPendingFiles] = useState([])
+
+  const refreshPending = async () => {
+    try {
+      const items = await list('/pending')
+      setPendingFiles(items.filter((item) => item.type === 'file'))
+    } catch {
+      // ignore if OPFS is unavailable
+    }
+  }
+
+  const downloadPending = async (file) => {
+    try {
+      const res = await readFile(file.path)
+      if (!res) {
+        await refreshPending()
+        return
+      }
+      const url = URL.createObjectURL(new Blob([res.data]))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = file.name
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      await remove(file.path)
+      await refreshPending()
+    } catch (e) {
+      setError(e?.message || 'Failed to download pending file')
+    }
+  }
+
+  useEffect(() => {
+    refreshPending()
+  }, [])
+
+  useEffect(() => {
+    if (xfer.in?.status === 'done') refreshPending()
+  }, [xfer.in?.status])
 
   const transferRef = useRef(null)
   const pendingFileRef = useRef(null)
@@ -513,8 +557,31 @@ function ContactsContent({
         </>
       )}
 
-      {xfer.out && <TransferCard t={xfer.out} dir="out" transfer={transferRef.current} />}
-      {xfer.in && <TransferCard t={xfer.in} dir="in" transfer={transferRef.current} />}
+      {xfer.out && <TransferCard t={xfer.out} dir="out" transfer={transferRef.current} onDownloadPending={downloadPending} />}
+      {xfer.in && <TransferCard t={xfer.in} dir="in" transfer={transferRef.current} onDownloadPending={downloadPending} />}
+
+      {pendingFiles.length > 0 && (
+        <Card className={styles.card}>
+          <div class={styles.heading}>
+            <Title3>Pending downloads</Title3>
+            <Text size={200}>Files stored in OPFS until you download them.</Text>
+          </div>
+          {pendingFiles.map((f) => (
+            <div key={f.path} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <Text weight="semibold">{f.name}</Text>
+                <Text size={200}>{formatSize(f.size)}</Text>
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <Button appearance="primary" icon={<ArrowDownloadRegular />} onClick={() => downloadPending(f)}>
+                  Download
+                </Button>
+                <Button icon={<DeleteRegular />} onClick={() => remove(f.path).then(refreshPending)} aria-label="Delete" />
+              </div>
+            </div>
+          ))}
+        </Card>
+      )}
     </div>
   )
 }
