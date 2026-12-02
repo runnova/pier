@@ -152,13 +152,12 @@ export function App() {
   const manualOnly = connectionMode === 'manual'
 
   useEffect(() => {
-    loadContacts()
+    setReady(false)
+    loadContacts(connectionMode)
       .then(setContacts)
-      .catch((err) =>
-        setLoadError(err.message || 'Could not read contacts'),
-      )
-      .finally(() => setReady(true));
-  }, []);
+      .catch((err) => setLoadError(err.message || 'Could not read contacts'))
+      .finally(() => setReady(true))
+  }, [connectionMode])
 
   useEffect(() => {
     saveUi(ui);

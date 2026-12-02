@@ -79,7 +79,7 @@ async function readJson(path) {
 
 const pathFor = (id) => `${DIR}/${id}.json`;
 
-export async function loadContacts() {
+export async function loadContacts(mode = 'manual') {
   await vfs.mkdirp(DIR);
   const names = await vfs.readdir(DIR);
   const out = [];
@@ -87,12 +87,15 @@ export async function loadContacts() {
     if (!name.endsWith('.json')) continue;
     try {
       const c = await readJson(`${DIR}/${name}`);
-      if (c && c.id && c.secret) out.push(c);
+      if (!c || !c.id) continue;
+      const contactMode = c.mode || 'manual';
+      if (contactMode !== mode) continue;
+      if (mode === 'manual' && !c.secret) continue;
+      out.push(c);
     } catch {}
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
-
 export async function saveContact(contact) {
   await vfs.mkdirp(DIR);
   await vfs.writeFile(pathFor(contact.id), JSON.stringify(contact));

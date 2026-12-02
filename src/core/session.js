@@ -134,7 +134,7 @@ export class ContactSession {
 
     this.link?.close()
 
-    const link = connection instanceof PeerLinkAdapter
+    const link = typeof connection.sendJSON === 'function'
       ? connection
       : new PeerLinkAdapter(connection)
 
@@ -367,7 +367,7 @@ export class PeerSession {
     this.contact = contact
     this.state = 'idle'
     this.link = null
-    this.peer = peer
+    this.peer = peer && !peer.destroyed ? peer : null
     this.bound = false
     this.handlers = new Map()
     this.stopped = false

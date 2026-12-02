@@ -23,6 +23,8 @@ import {
 import Peer from 'peerjs'
 import { PeerLinkAdapter } from '../core/session.js'
 
+import { saveContact } from '../core/contacts.js'
+
 const useStyles = makeStyles({
   root: {
     display: 'flex',
@@ -158,7 +160,7 @@ export function PeerConnection({ profile, onEstablished, onCancel }) {
       sendHello()
     }
 
-    link.on('message:sys', ({ data }) => {
+    link.on('message:sys', async ({ data }) => {
       if (data?.t !== 'hello' || data.id === profile.id) return
       if (finished.current) return
 
@@ -171,8 +173,15 @@ export function PeerConnection({ profile, onEstablished, onCancel }) {
         id: data.id,
         name: data.name || 'Unknown',
         secret: '',
+        mode: 'peer',
         createdAt: now,
         lastConnectedAt: now
+      }
+
+      try {
+        await saveContact(contact)
+      } catch (err) {
+        console.error(err)
       }
 
       setConnected(true)
