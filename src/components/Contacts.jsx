@@ -12,8 +12,7 @@ import {
 } from '@fluentui/react-icons'
 
 import { Transfer } from '../core/transfer.js'
-
-import { ContactSession } from '../core/session.js'
+import { PeerSession } from '../core/session.js'
 import {
   loadStates,
   recordState,
@@ -212,6 +211,7 @@ function ContactsContent({
   activeId,
   adopt,
   manualOnly = false,
+  connectionMode = 'manual',
   onSelect,
   onAdd,
   onRemove,
@@ -247,7 +247,13 @@ function ContactsContent({
 
     if (!contact) return
 
-    const session = new ContactSession({ profile, contact })
+    const session = connectionMode === 'peer'
+      ? new PeerSession({
+          profile,
+          contact,
+          peer: adopt?.contactId === activeId ? adopt.peer : null
+        })
+      : new ContactSession({ profile, contact })
     const transfer = new Transfer(session, setXfer, (err) => setError(err.message))
 
     transferRef.current = transfer
@@ -275,8 +281,11 @@ function ContactsContent({
       session.on('message', (message) => transfer.handle(message))
     ]
 
-    if (adopt && adopt.contactId === activeId) session.adopt(adopt.link)
-    else session.start()
+    if (adopt && adopt.contactId === activeId) {
+      session.adopt(adopt.link)
+    } else {
+      session.start()
+    }
 
     return () => {
       offs.forEach((off) => off())
@@ -285,7 +294,7 @@ function ContactsContent({
 
       if (!manualOnly) setSaved(recordState(contact.id, 'offline'))
     }
-  }, [activeId, manualOnly])
+  }, [activeId, manualOnly, connectionMode])
 
   const active = contacts.find((c) => c.id === activeId)
 
@@ -386,8 +395,7 @@ function ContactsContent({
             <Title3>Manual session</Title3>
 
             <Text>
-              No contacts are saved or displayed. Each new session requires
-              exchanging fresh invitation and answer JSON.
+              Exchange invitation and answer JSON manually for every connection.
             </Text>
           </div>
 

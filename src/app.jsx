@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
   Button,
-  Checkbox,
   FluentProvider,
   Input,
   Label,
@@ -32,10 +31,12 @@ import {
   saveUi,
 } from './core/contacts.js';
 
+import { PeerConnection } from './components/PeerConnection.jsx'
+
 const useStyles = makeStyles({
   shell: {
     minHeight: '100vh',
-    backgroundColor: tokens.colorNeutralBackground1,
+    backgroundColor: tokens.colorNeutralBackground0,
   },
   app: {
     display: 'flex',
@@ -94,6 +95,12 @@ const useStyles = makeStyles({
     gap: '10px',
     padding: '16px 0',
   },
+  modeSelector: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '8px',
+    marginTop: '8px'
+  },
 });
 
 function NameForm({ onSubmit }) {
@@ -139,9 +146,10 @@ export function App() {
   const [loadError, setLoadError] = useState('');
   const [ui, setUi] = useState(() => loadUi());
   const [adopt, setAdopt] = useState(null);
-  const [manualContact, setManualContact] = useState(null);
+  const [manualContact, setManualContact] = useState(null)
 
-  const manualOnly = !!ui.manualOnly;
+  const connectionMode = ui.connectionMode || 'manual'
+  const manualOnly = connectionMode === 'manual'
 
   useEffect(() => {
     loadContacts()
@@ -164,32 +172,39 @@ export function App() {
     );
   }
 
-  function onEstablished({ contact, link }) {
-    setAdopt({ contactId: contact.id, link });
+  function onEstablished({ contact, link, peer }) {
+    setAdopt({
+      contactId: contact.id,
+      link,
+      peer: peer || null
+    })
 
     if (manualOnly) {
-      setManualContact(contact);
+      setManualContact(contact)
     } else {
-      upsert(contact);
+      upsert(contact)
     }
 
     setUi({
       ...ui,
       view: 'contacts',
-      activeId: contact.id,
-    });
+      activeId: contact.id
+    })
   }
 
-  function toggleManualOnly(enabled) {
-    setManualContact(null);
-    setAdopt(null);
+  function changeConnectionMode(mode) {
+    if (mode === connectionMode) return
+
+    setManualContact(null)
+    setAdopt(null)
 
     setUi({
       ...ui,
-      manualOnly: enabled,
-      view: enabled ? 'wizard' : 'contacts',
-      activeId: null,
-    });
+      connectionMode: mode,
+      manualOnly: mode === 'manual',
+      view: mode === 'manual' ? 'wizard' : 'contacts',
+      activeId: null
+    })
   }
 
   function startManualSession() {
@@ -215,9 +230,11 @@ export function App() {
   const showWizard =
     ready &&
     profile &&
-    (manualOnly
-      ? !manualContact
-      : ui.view === 'wizard' || contacts.length === 0);
+    (
+      manualOnly
+        ? !manualContact
+        : ui.view === 'wizard' || contacts.length === 0
+    )
 
   return (
     <FluentProvider theme={webDarkTheme} className={styles.shell}>
@@ -235,12 +252,21 @@ export function App() {
         </Text>
 
         {profile && ready && (
-          <Checkbox
-            class={styles.manualSwitch}
-            checked={manualOnly}
-            onChange={(_, data) => toggleManualOnly(data.checked)}
-            label="Manual signaling only"
-          />
+          <div class={styles.modeSelector}>
+            <Button
+              appearance={connectionMode === 'manual' ? 'primary' : 'secondary'}
+              onClick={() => changeConnectionMode('manual')}
+            >
+              Manual mode
+            </Button>
+
+            <Button
+              appearance={connectionMode === 'peer' ? 'primary' : 'secondary'}
+              onClick={() => changeConnectionMode('peer')}
+            >
+              Peer server
+            </Button>
+          </div>
         )}
       </header>
 
@@ -265,16 +291,24 @@ export function App() {
       )}
 
       {showWizard && (
-        <InitialConnection
-          profile={profile}
-          manualOnly={manualOnly}
-          onEstablished={onEstablished}
-          onCancel={
-            !manualOnly && contacts.length
-              ? () => setUi({ ...ui, view: 'contacts' })
-              : undefined
-          }
-        />
+        connectionMode === 'peer' ? (
+          <PeerConnection
+            profile={profile}
+            onEstablished={onEstablished}
+            onCancel={() => setUi({ ...ui, view: 'contacts' })}
+          />
+        ) : (
+          <InitialConnection
+            profile={profile}
+            manualOnly={true}
+            onEstablished={onEstablished}
+            onCancel={
+              manualContact
+                ? () => setUi({ ...ui, view: 'contacts' })
+                : undefined
+            }
+          />
+        )
       )}
 
       {profile && ready && !showWizard && (
@@ -294,18 +328,16 @@ export function App() {
           }
           adopt={adopt}
           manualOnly={manualOnly}
-          onSelect={(id) =>
-            setUi({ ...ui, activeId: id })
-          }
+          connectionMode={connectionMode}
+          onSelect={(id) => setUi({ ...ui, activeId: id })}
           onAdd={
             manualOnly
               ? startManualSession
-              : () =>
-                  setUi({
-                    ...ui,
-                    view: 'wizard',
-                    activeId: null,
-                  })
+              : () => setUi({
+                  ...ui,
+                  view: 'wizard',
+                  activeId: null
+                })
           }
           onRemove={onRemove}
           onContactUpdated={manualOnly ? undefined : upsert}
